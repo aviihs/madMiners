@@ -85,6 +85,10 @@ class GameSimulation {
   double warmup;
   bool get isWarmup => warmup > 0;
 
+  /// Real people still needed before the countdown may start (0 once enough
+  /// have joined, and always 0 after digging has begun).
+  int get waitingFor => isWarmup ? max(0, settings.minHumans - humanCount) : 0;
+
   /// Bots are always labelled as bots on the wire by default, so players can
   /// tell them from real people. Set true only for internal experiments.
   final bool disguiseBots;
@@ -135,7 +139,8 @@ class GameSimulation {
     if (!p.isBot) syncBots();
   }
 
-  int get _wantBots => botsNeeded(settings, humanCount);
+  /// No bots while a room waits for its people: they arrive with the countdown.
+  int get _wantBots => waitingFor > 0 ? 0 : botsNeeded(settings, humanCount);
 
   /// Removes surplus bots right away. Missing bots trickle in over the next
   /// seconds from [update] (like real players finding the room), unless
@@ -271,7 +276,8 @@ class GameSimulation {
     }
 
     if (isWarmup) {
-      warmup = max(0, warmup - dt);
+      // Hold the countdown (from the top) until enough people are here.
+      warmup = waitingFor > 0 ? Balance.warmupSeconds : max(0, warmup - dt);
       for (final p in players.values) {
         if (_bots.containsKey(p.id)) p.input = _lobbyWander(p, dt);
         _updatePlayer(p, dt);
@@ -804,6 +810,7 @@ class GameSimulation {
       events: events,
       teamScores: teamScores,
       warmup: warmup,
+      waitingFor: waitingFor,
       bombs: [
         for (final b in _bombs)
           BombSnapshot(b.x, b.y, b.kind, b.dueTick != null ? max(0, b.dueTick! - tick) / Balance.tickRate : b.fuse, tnt: b.tnt),

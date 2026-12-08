@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart' show Theme;
 import 'package:mad_miners_core/mad_miners_core.dart';
 
@@ -66,12 +67,19 @@ class _HudOverlayState extends State<HudOverlay> {
           style: Theme.of(context).textTheme.bodyLarge!.merge(MMText.body),
           child: Stack(
             children: [
-              if (me != null)
-                Positioned(
-                  left: 12,
-                  top: 10,
-                  child: _Vitals(me: me, depth: hud.depth, lavaDepth: hud.lavaDepth, compact: touch),
+              // Vitals, with the small notice log tucked underneath.
+              Positioned(
+                left: 12,
+                top: 10,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (me != null) _Vitals(me: me, depth: hud.depth, lavaDepth: hud.lavaDepth, compact: touch),
+                    _NoticeLog(notes: hud.feed, width: touch ? 170 : 196),
+                  ],
                 ),
+              ),
               if (me != null)
                 Positioned(
                   right: 12,
@@ -88,8 +96,8 @@ class _HudOverlayState extends State<HudOverlay> {
                     ? _Standings(hud: hud, onClose: () => setState(() => _showStandings = false))
                     : _RoundButton(icon: CupertinoIcons.list_number, onTap: () => setState(() => _showStandings = true)),
               ),
-              // Timer + every notification, stacked in one lane at the top
-              // centre: nothing ever covers your miner in the middle.
+              // Timer, lobby / compass and world event in one lane at the
+              // top centre: nothing ever covers your miner in the middle.
               Positioned(
                 top: 10,
                 left: 0,
@@ -158,9 +166,8 @@ class _HudOverlayState extends State<HudOverlay> {
   }
 }
 
-/// Everything that announces something, in one column under the timer:
-/// lobby / treasure compass, world event, the latest headline and the two
-/// newest feed lines (which expire after a few seconds).
+/// Top-centre lane under the timer: lobby / treasure compass and the
+/// active world event. Notices live in the top-left [_NoticeLog].
 class _NoticeLane extends StatelessWidget {
   const _NoticeLane({required this.hud});
   final HudState hud;
@@ -168,51 +175,92 @@ class _NoticeLane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = hud.me;
-    // During the lobby the avatars already show who joined.
-    final feed = hud.warmup > 0 ? const <String>[] : (hud.feed.length > 2 ? hud.feed.sublist(hud.feed.length - 2) : hud.feed);
     final items = <Widget>[
       if (hud.warmup > 0 && hud.link == LinkStatus.connected)
         _Lobby(hud: hud)
       else if (me != null && me.alive && hud.hint.level >= 1)
-        _TreasureCompass(hint: hud.hint, depth: hud.depth, lavaDepth: hud.lavaDepth),
-      if (hud.worldEvent != null) _EventChip(kind: hud.worldEvent!, left: hud.worldEventLeft),
-      if (hud.banner != null) _BannerView(banner: hud.banner!),
-      for (final line in feed) _FeedLine(key: ValueKey(line), text: line),
+        IgnorePointer(
+          child: _TreasureCompass(hint: hud.hint, depth: hud.depth, lavaDepth: hud.lavaDepth),
+        ),
+      if (hud.worldEvent != null)
+        IgnorePointer(
+          child: _EventChip(kind: hud.worldEvent!, left: hud.worldEventLeft),
+        ),
     ];
-    return IgnorePointer(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [for (final w in items) Padding(padding: const EdgeInsets.only(top: 6), child: w)],
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [for (final w in items) Padding(padding: const EdgeInsets.only(top: 6), child: w)],
     );
   }
 }
 
-/// One feed line that slides in from above.
-class _FeedLine extends StatelessWidget {
-  const _FeedLine({super.key, required this.text});
-  final String text;
+/// Small, quiet notice log in the top-left corner: a few short lines that
+/// fade in and expire on their own. Important ones get a coloured dot.
+class _NoticeLog extends StatelessWidget {
+  const _NoticeLog({required this.notes, required this.width});
+  final List<HudNote> notes;
+  final double width;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: const Duration(milliseconds: 220),
-    curve: Curves.easeOut,
-    builder: (context, v, child) => Opacity(
-      opacity: v,
-      child: Transform.translate(offset: Offset(0, -8 * (1 - v)), child: child),
-    ),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: const Color(0x8C000000), borderRadius: BorderRadius.circular(10)),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12.5, color: MMColors.text),
+  Widget build(BuildContext context) => IgnorePointer(
+    child: SizedBox(
+      width: width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [for (final n in notes) _NoteLine(key: ValueKey(n.id), note: n)],
       ),
     ),
   );
+}
+
+class _NoteLine extends StatelessWidget {
+  const _NoteLine({super.key, required this.note});
+  final HudNote note;
+
+  static const _shadow = [Shadow(color: Color(0xCC000000), blurRadius: 4, offset: Offset(0, 1))];
+
+  @override
+  Widget build(BuildContext context) {
+    final color = note.color == null ? null : Color(note.color!);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      builder: (context, v, child) => Opacity(
+        opacity: v,
+        child: Transform.translate(offset: Offset(-6 * (1 - v), 0), child: child),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 5,
+              height: 5,
+              margin: const EdgeInsets.only(right: 6),
+              decoration: BoxDecoration(color: color ?? const Color(0x99FFFFFF), shape: BoxShape.circle),
+            ),
+            Expanded(
+              child: Text(
+                note.text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 1.2,
+                  fontWeight: color == null ? FontWeight.w600 : FontWeight.w800,
+                  color: color ?? const Color(0xD9FFFFFF),
+                  shadows: _shadow,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _RoundButton extends StatelessWidget {
@@ -546,9 +594,9 @@ class _Standings extends StatelessWidget {
   );
 }
 
-/// Pre-match lobby: miners trickle in, then 3‑2‑1.
-/// Pre-match lobby strip: sits under the timer (never over the miners),
-/// one compact row, and shrinks to fit any screen, so it can't overflow.
+/// Pre-match lobby strip under the timer: waits for friends in a created
+/// room (tap to copy the code), then miners trickle in and 3‑2‑1. One
+/// compact row that shrinks to fit any screen, so it can't overflow.
 class _Lobby extends StatelessWidget {
   const _Lobby({required this.hud});
   final HudState hud;
@@ -556,87 +604,117 @@ class _Lobby extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = hud.scoreboard.length;
-    final countdown = hud.warmup <= 3.2;
+    final waiting = hud.waitingFor > 0;
+    final humans = hud.scoreboard.where((s) => !s.isBot).length;
+    final countdown = !waiting && hud.warmup <= 3.2;
     final maxW = (MediaQuery.sizeOf(context).width - 32).clamp(200.0, 460.0);
     const shown = 7;
     final people = hud.scoreboard.take(shown).toList();
     final extra = count - people.length;
     return IgnorePointer(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxW, maxHeight: 96),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: GlassCard(
-            radius: 20,
-            color: const Color(0xB3000000),
-            padding: const EdgeInsets.fromLTRB(14, 10, 16, 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 52,
-                  height: 52,
-                  child: Center(
-                    child: countdown
-                        ? AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 250),
-                            transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
-                            child: Text(
-                              '${hud.warmup.ceil()}',
-                              key: ValueKey(hud.warmup.ceil()),
-                              style: MMText.number.copyWith(fontSize: 44, color: MMColors.amber, height: 1),
-                            ),
-                          )
-                        : const CupertinoActivityIndicator(radius: 13),
+      ignoring: !waiting || hud.roomCode.isEmpty,
+      child: GestureDetector(
+        onTap: () {
+          Clipboard.setData(ClipboardData(text: hud.roomCode));
+          showToast(context, 'Room code copied');
+        },
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxW, maxHeight: 96),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: GlassCard(
+              radius: 20,
+              color: const Color(0xB3000000),
+              padding: const EdgeInsets.fromLTRB(14, 10, 16, 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 52,
+                    height: 52,
+                    child: Center(
+                      child: countdown
+                          ? AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 250),
+                              transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                              child: Text(
+                                '${hud.warmup.ceil()}',
+                                key: ValueKey(hud.warmup.ceil()),
+                                style: MMText.number.copyWith(fontSize: 44, color: MMColors.amber, height: 1),
+                              ),
+                            )
+                          : waiting
+                          ? Text('$humans/${hud.minHumans}', style: MMText.number.copyWith(fontSize: 22, color: MMColors.amber, height: 1))
+                          : const CupertinoActivityIndicator(radius: 13),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(countdown ? 'Get ready to dig!' : 'Finding miners…', style: MMText.headline.copyWith(fontSize: 17)),
-                    const SizedBox(height: 2),
-                    Text('$count / ${hud.lobbyTarget} miners · ${hud.mapName}', style: MMText.caption),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final s in people)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Container(
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: s.isYou ? MMColors.amber : const Color(0x00000000), width: 2),
+                  const SizedBox(width: 12),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        waiting
+                            ? 'Waiting for ${hud.waitingFor} more ${hud.waitingFor == 1 ? 'person' : 'people'}'
+                            : countdown
+                            ? 'Get ready to dig!'
+                            : 'Finding miners…',
+                        style: MMText.headline.copyWith(fontSize: 17),
+                      ),
+                      const SizedBox(height: 2),
+                      if (waiting)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Code ', style: MMText.caption),
+                            Text(hud.roomCode, style: MMText.number.copyWith(fontSize: 14, color: MMColors.gold, letterSpacing: 1.5)),
+                            const SizedBox(width: 4),
+                            const Icon(CupertinoIcons.doc_on_doc, size: 12, color: MMColors.muted),
+                            Text('  · ${hud.mapName}', style: MMText.caption),
+                          ],
+                        )
+                      else
+                        Text('$count / ${hud.lobbyTarget} miners · ${hud.mapName}', style: MMText.caption),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final s in people)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Container(
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: s.isYou ? MMColors.amber : const Color(0x00000000), width: 2),
+                                    ),
+                                    child: Avatar(s.isYou ? 'You' : s.name, size: 22, color: s.team >= 0 ? MMColors.teams[s.team] : null),
                                   ),
-                                  child: Avatar(s.isYou ? 'You' : s.name, size: 22, color: s.team >= 0 ? MMColors.teams[s.team] : null),
-                                ),
-                                if (s.isBot)
-                                  Positioned(
-                                    right: -3,
-                                    bottom: -3,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                                      decoration: BoxDecoration(color: MMColors.sky, borderRadius: BorderRadius.circular(4)),
-                                      child: const Text(
-                                        'BOT',
-                                        style: TextStyle(fontSize: 6.5, fontWeight: FontWeight.w900, color: Color(0xFF0C1A2E)),
+                                  if (s.isBot)
+                                    Positioned(
+                                      right: -3,
+                                      bottom: -3,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                                        decoration: BoxDecoration(color: MMColors.sky, borderRadius: BorderRadius.circular(4)),
+                                        child: const Text(
+                                          'BOT',
+                                          style: TextStyle(fontSize: 6.5, fontWeight: FontWeight.w900, color: Color(0xFF0C1A2E)),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        if (extra > 0) Text('+$extra', style: MMText.caption.copyWith(color: MMColors.text)),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
+                          if (extra > 0) Text('+$extra', style: MMText.caption.copyWith(color: MMColors.text)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -923,53 +1001,6 @@ class _TouchControls extends StatelessWidget {
       },
     );
   }
-}
-
-/// Headline for big moments (treasure signal, TNT, events…): a compact
-/// card in the top lane that drops in, never over the middle of the screen.
-class _BannerView extends StatelessWidget {
-  const _BannerView({required this.banner});
-  final HudBanner banner;
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    key: ValueKey(banner.id),
-    tween: Tween(begin: 0, end: 1),
-    duration: const Duration(milliseconds: 320),
-    curve: Curves.easeOutBack,
-    builder: (context, v, child) => Opacity(
-      opacity: v.clamp(0, 1),
-      child: Transform.translate(offset: Offset(0, -14 * (1 - v)), child: child),
-    ),
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 7),
-      decoration: BoxDecoration(
-        color: const Color(0xD90C0A09),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Color(banner.color), width: 1.5),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            banner.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: MMText.title.copyWith(color: Color(banner.color), fontSize: 17, height: 1.1),
-          ),
-          if (banner.subtitle.isNotEmpty)
-            Text(
-              banner.subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: MMText.caption.copyWith(color: MMColors.text),
-            ),
-        ],
-      ),
-    ),
-  );
 }
 
 /// Active world event with its countdown.

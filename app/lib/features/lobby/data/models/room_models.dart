@@ -24,5 +24,7 @@ abstract final class RoomMapper {
     'maxPlayers': p.maxPlayers,
     'isPrivate': p.isPrivate,
     'fillWithBots': p.fillWithBots,
+    'durationSeconds': p.durationSeconds,
+    'minHumans': p.minHumans,
   };
 }

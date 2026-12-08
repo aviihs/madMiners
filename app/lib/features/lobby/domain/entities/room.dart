@@ -48,6 +48,8 @@ class CreateRoomParams {
     required this.maxPlayers,
     required this.isPrivate,
     this.fillWithBots = true,
+    this.durationSeconds = Balance.defaultMatchSeconds,
+    this.minHumans = Balance.customRoomMinHumans,
   });
 
   final MapId mapId;
@@ -55,4 +57,8 @@ class CreateRoomParams {
   final int maxPlayers;
   final bool isPrivate;
   final bool fillWithBots;
+  final int durationSeconds;
+
+  /// Real people needed before the match starts (3 or more).
+  final int minHumans;
 }

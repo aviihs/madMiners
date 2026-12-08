@@ -80,23 +80,27 @@ class _LobbyViewState extends State<_LobbyView> {
     if (again == true) lobby.quickPlay(token);
   }
 
-  Future<void> _practice({MapId map = MapId.starterMine, GameMode mode = GameMode.treasureHunt}) async {
+  Future<void> _practice({
+    MapId map = MapId.starterMine,
+    GameMode mode = GameMode.treasureHunt,
+    int seconds = Balance.defaultMatchSeconds,
+  }) async {
     final again = await Navigator.of(context).push<bool>(
       GamePage.route(
         OfflineTarget(
           playerName: s.profile.username,
-          settings: MatchSettings(mapId: map, mode: mode),
+          settings: MatchSettings(mapId: map, mode: mode, durationSeconds: seconds),
         ),
       ),
     );
-    if (again == true && mounted) await _practice(map: map, mode: mode);
+    if (again == true && mounted) await _practice(map: map, mode: mode, seconds: seconds);
   }
 
   Future<void> _create({required bool offline}) async {
     final p = await showAppSheet<CreateRoomParams>(context, (_) => CreateRoomSheet(offline: offline));
     if (p == null || !mounted) return;
     if (offline) {
-      await _practice(map: p.mapId, mode: p.mode);
+      await _practice(map: p.mapId, mode: p.mode, seconds: p.durationSeconds);
     } else {
       await lobby.create(token, p);
     }

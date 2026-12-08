@@ -115,6 +115,7 @@ class MatchSettings {
     this.minPlayers = Balance.minPlayers,
     this.durationSeconds = Balance.defaultMatchSeconds,
     this.fillWithBots = true,
+    this.minHumans = 1,
   }) : assert(minPlayers <= maxPlayers);
 
   final MapId mapId;
@@ -128,6 +129,10 @@ class MatchSettings {
   final int durationSeconds;
   final bool fillWithBots;
 
+  /// Real people needed before the countdown starts. Created rooms wait for
+  /// friends ([Balance.customRoomMinHumans]); quick play starts with one.
+  final int minHumans;
+
   MatchSettings copyWith({
     MapId? mapId,
     GameMode? mode,
@@ -135,6 +140,7 @@ class MatchSettings {
     int? minPlayers,
     int? durationSeconds,
     bool? fillWithBots,
+    int? minHumans,
   }) => MatchSettings(
     mapId: mapId ?? this.mapId,
     mode: mode ?? this.mode,
@@ -142,6 +148,7 @@ class MatchSettings {
     minPlayers: minPlayers ?? this.minPlayers,
     durationSeconds: durationSeconds ?? this.durationSeconds,
     fillWithBots: fillWithBots ?? this.fillWithBots,
+    minHumans: minHumans ?? this.minHumans,
   );
 
   /// Clamps untrusted input (e.g. from an API request) into legal values.
@@ -151,6 +158,7 @@ class MatchSettings {
     int? maxPlayers,
     int? durationSeconds,
     bool fillWithBots = true,
+    int minHumans = 1,
   }) {
     final max = (maxPlayers ?? Balance.maxPlayers).clamp(Balance.minPlayers, Balance.maxPlayers);
     return MatchSettings(
@@ -160,6 +168,7 @@ class MatchSettings {
       minPlayers: Balance.minPlayers.clamp(0, max),
       durationSeconds: (durationSeconds ?? Balance.defaultMatchSeconds).clamp(60, 1200),
       fillWithBots: fillWithBots,
+      minHumans: minHumans.clamp(1, max),
     );
   }
 
@@ -170,6 +179,7 @@ class MatchSettings {
     'minPlayers': minPlayers,
     'durationSeconds': durationSeconds,
     'fillWithBots': fillWithBots,
+    'minHumans': minHumans,
   };
 
   factory MatchSettings.fromJson(Map<String, dynamic> j) => MatchSettings(
@@ -179,6 +189,7 @@ class MatchSettings {
     minPlayers: (j['minPlayers'] as num?)?.toInt() ?? Balance.minPlayers,
     durationSeconds: (j['durationSeconds'] as num?)?.toInt() ?? Balance.defaultMatchSeconds,
     fillWithBots: j['fillWithBots'] as bool? ?? true,
+    minHumans: (j['minHumans'] as num?)?.toInt() ?? 1,
   );
 }
 

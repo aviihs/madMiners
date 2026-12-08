@@ -78,8 +78,7 @@ class GameController {
   List<bool> explored = const [];
   final minimapTick = ValueNotifier(0);
   double _minimapClock = 0;
-  int _bannerSeq = 0;
-  double _bannerLeft = 0;
+  int _noteSeq = 0;
 
   /// Launcher pads that just fired (tile index → animation 1..0).
   final Map<int, double> launcherFx = {};
@@ -123,21 +122,28 @@ class GameController {
   bool _bombKey = false, _dynKey = false;
   double _sendTimer = 0;
   PlayerInput _lastSent = PlayerInput.idle;
-  final List<String> _feed = [];
+  final List<HudNote> _feed = [];
 
-  /// When each feed line arrived; lines fade out of the HUD after [_feedLife].
+  /// When each note arrived; notes fade out of the HUD after [_feedLife].
   final List<int> _feedAt = [];
   final _clock = Stopwatch()..start();
-  static const _feedLife = 4500; // ms
+  static const _feedLife = 4000; // ms
+  static const _feedMax = 4;
 
-  List<String> _recentFeed() {
+  List<HudNote> _recentFeed() {
     final now = _clock.elapsedMilliseconds;
+    var dropped = false;
     while (_feedAt.isNotEmpty && now - _feedAt.first > _feedLife) {
       _feedAt.removeAt(0);
       _feed.removeAt(0);
+      dropped = true;
     }
-    return List.unmodifiable(_feed);
+    if (dropped) _feedView = List.unmodifiable(_feed);
+    return _feedView;
   }
+
+  /// Read-only copy of [_feed], rebuilt only when it changes.
+  List<HudNote> _feedView = const [];
 
   RenderMiner? get me => youId == null ? null : miners[youId];
   bool get ready => map != null && me != null;
@@ -179,6 +185,7 @@ class GameController {
           mode: e.settings.mode,
           mapName: e.settings.mapId.def.name,
           lobbyTarget: e.settings.minPlayers,
+          minHumans: e.settings.minHumans,
           lavaDepth: e.settings.mapId.def.height - 1 - e.settings.mapId.def.lavaRows - MapGenerator.surfaceRows,
         );
         if (e.reconnected) _pushFeed('Reconnected');
@@ -314,6 +321,7 @@ class GameController {
       me: mine?.snap,
       timeLeft: s.timeLeft,
       warmup: s.warmup,
+      waitingFor: s.waitingFor,
       teamScores: s.teamScores,
       scoreboard: (s.players.toList()..sort((a, b) => b.y.compareTo(a.y)))
           .map(
@@ -447,7 +455,6 @@ class GameController {
           k.blurb,
           k == WorldEventKind.earthquake ? 0xFFFF8A5B : (k == WorldEventKind.goldRush ? 0xFFFFD34D : 0xFFB06BFF),
         );
-        _pushFeed('EVENT: ${k.label}! ${k.blurb}');
         audio?.play(k == WorldEventKind.earthquake ? Sfx.explosion : Sfx.victory, volume: 0.7);
         if (k == WorldEventKind.earthquake) _fx.add(const FxRequest.shake(12));
       case GameEventKind.hazardRevealed:
@@ -501,7 +508,6 @@ class GameController {
         }
       case GameEventKind.chamberOpened:
         _banner('SECRET CHAMBER OPENED!', isMe ? 'An ancient door slid open below you' : '$name opened the treasure chamber!', 0xFFFFC233);
-        _pushFeed('The sealed treasure chamber is open!');
         audio?.play(Sfx.victory, volume: 0.8);
         _fx.add(const FxRequest.shake(8));
       case GameEventKind.worldEventEnded:
@@ -509,9 +515,11 @@ class GameController {
     }
   }
 
+  /// An important moment: a coloured line in the notice log (never a
+  /// big card over the game).
   void _banner(String title, String subtitle, int color) {
-    _bannerLeft = 3.2;
-    hud.value = hud.value.copyWith(banner: HudBanner(title, subtitle, color, ++_bannerSeq));
+    final head = title.isEmpty ? '' : title[0] + title.substring(1).toLowerCase();
+    _pushFeed(subtitle.isEmpty ? head : '$head $subtitle', color: color);
   }
 
   static int _mysteryColor(MysteryRarity r) => switch (r) {
@@ -541,13 +549,19 @@ class GameController {
     final x => x,
   };
 
-  void _pushFeed(String s) {
-    _feed.add(s);
+  void _pushFeed(String s, {int? color}) {
+    // The same line twice in a row (e.g. two miners dying to lava) is noise.
+    if (_feed.isNotEmpty && _feed.last.text == s) {
+      _feedAt.last = _clock.elapsedMilliseconds;
+      return;
+    }
+    _feed.add(HudNote(s, ++_noteSeq, color: color));
     _feedAt.add(_clock.elapsedMilliseconds);
-    if (_feed.length > 3) {
+    if (_feed.length > _feedMax) {
       _feed.removeAt(0);
       _feedAt.removeAt(0);
     }
+    hud.value = hud.value.copyWith(feed: _feedView = List.unmodifiable(_feed));
   }
 
   static int _rarityColor(Rarity r) => switch (r) {
@@ -580,9 +594,9 @@ class GameController {
     launcherFx.removeWhere((_, v) => v <= 0);
     _monsterWarnCd = max(0, _monsterWarnCd - dt);
     _lavaWarnCd = max(0, _lavaWarnCd - dt);
-    if (_bannerLeft > 0) {
-      _bannerLeft -= dt;
-      if (_bannerLeft <= 0) hud.value = hud.value.copyWith(clearBanner: true);
+    // Expire old notes even between snapshots (e.g. while reconnecting).
+    if (_feed.isNotEmpty && _clock.elapsedMilliseconds - _feedAt.first > _feedLife) {
+      hud.value = hud.value.copyWith(feed: _recentFeed());
     }
     _minimapClock += dt;
     if (_minimapClock > 0.25 && explored.isNotEmpty) {

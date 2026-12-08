@@ -703,7 +703,8 @@ Future<bool> showConfirm(
   return r ?? false;
 }
 
-/// Top banner toast. Safe to call at any time (even during a build).
+/// Small, quiet toast in the top-left corner. Safe to call at any time
+/// (even during a build).
 void showToast(BuildContext context, String message, {bool error = false}) {
   final overlay = Overlay.maybeOf(context);
   if (overlay == null) return;
@@ -738,7 +739,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     _c.forward();
-    Future<void>.delayed(const Duration(milliseconds: 2600), () async {
+    Future<void>.delayed(const Duration(milliseconds: 2200), () async {
       if (!mounted) return;
       await _c.reverse();
       widget.onDone();
@@ -754,36 +755,43 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final accent = widget.error ? MMColors.lava : MMColors.leaf;
+    final curve = CurvedAnimation(parent: _c, curve: Curves.easeOut);
     return Positioned(
-      top: MediaQuery.paddingOf(context).top + 10,
-      left: 16,
-      right: 16,
-      child: SlideTransition(
-        position: Tween(begin: const Offset(0, -1.4), end: Offset.zero).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutBack)),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
-              decoration: BoxDecoration(
-                color: MMColors.surfaceHi,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: accent.withValues(alpha: 0.5), width: 1.2),
-                boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 20, offset: Offset(0, 8))],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(color: accent.withValues(alpha: 0.18), shape: BoxShape.circle),
-                    child: Icon(widget.error ? CupertinoIcons.exclamationmark : CupertinoIcons.checkmark_alt, color: accent, size: 16),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(widget.message, style: MMText.body.copyWith(decoration: TextDecoration.none)),
-                  ),
-                ],
+      top: MediaQuery.paddingOf(context).top + 8,
+      left: MediaQuery.paddingOf(context).left + 12,
+      child: IgnorePointer(
+        child: FadeTransition(
+          opacity: curve,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(-0.15, 0), end: Offset.zero).animate(curve),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 280),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xE6141110),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: accent.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      widget.error ? CupertinoIcons.exclamationmark_circle_fill : CupertinoIcons.checkmark_circle_fill,
+                      color: accent,
+                      size: 13,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        widget.message,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: MMText.caption.copyWith(color: MMColors.text, decoration: TextDecoration.none, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

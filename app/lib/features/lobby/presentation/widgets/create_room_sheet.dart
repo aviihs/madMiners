@@ -6,8 +6,8 @@ import '../../../../app/ui/ui.dart';
 import '../../domain/entities/room.dart';
 import 'room_visuals.dart';
 
-/// Room setup: mine, mode, capacity (8–12), privacy. Empty seats are filled
-/// automatically so the room is always lively.
+/// Room setup: mine, mode, match length, how many friends must join before
+/// it starts (3+), capacity, bots and privacy.
 class CreateRoomSheet extends StatefulWidget {
   const CreateRoomSheet({super.key, this.offline = false});
   final bool offline;
@@ -21,6 +21,11 @@ class _CreateRoomSheetState extends State<CreateRoomSheet> {
   GameMode _mode = GameMode.treasureHunt;
   int _max = 12;
   bool _private = true;
+  bool _bots = true;
+  int _seconds = Balance.defaultMatchSeconds;
+  int _need = Balance.customRoomMinHumans;
+
+  static const _lengths = {180: '3 min', 360: '6 min', 600: '10 min'};
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +38,9 @@ class _CreateRoomSheetState extends State<CreateRoomSheet> {
           Text(widget.offline ? 'Practice Match' : 'Create Room', style: MMText.title, textAlign: TextAlign.center),
           const SizedBox(height: 4),
           Text(
-            widget.offline ? 'You vs 7 miners, on this device.' : 'Invite friends with a code. Empty seats fill up automatically.',
+            widget.offline
+                ? 'You vs 7 miners, on this device.'
+                : 'Share the code with friends anywhere. The match starts once $_need people are in.',
             style: MMText.footnote,
             textAlign: TextAlign.center,
           ),
@@ -53,12 +60,26 @@ class _CreateRoomSheetState extends State<CreateRoomSheet> {
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(_mode.description, style: MMText.caption),
           ),
+          const SectionHeader('Match length'),
+          AppSegmented<int>(value: _seconds, items: _lengths, onChanged: (v) => setState(() => _seconds = v)),
           if (!widget.offline) ...[
-            const SectionHeader('Players'),
+            const SectionHeader('Start when'),
+            AppSegmented<int>(
+              value: _need,
+              items: {for (var n = Balance.customRoomMinHumans; n <= Balance.customRoomMaxHumans; n++) n: '$n people'},
+              onChanged: (v) => setState(() => _need = v),
+            ),
+            const SectionHeader('Room size'),
             AppSegmented<int>(value: _max, items: {for (var n = 8; n <= 12; n++) n: '$n'}, onChanged: (v) => setState(() => _max = v)),
             const SizedBox(height: 16),
             GroupedList(
               children: [
+                ListRow(
+                  leading: const IconTile(CupertinoIcons.person_2_fill, color: MMColors.leaf, size: 30),
+                  title: 'Fill empty seats with bots',
+                  subtitle: 'Bots join once the match starts',
+                  trailing: CupertinoSwitch(value: _bots, activeTrackColor: MMColors.gold, onChanged: (v) => setState(() => _bots = v)),
+                ),
                 ListRow(
                   leading: const IconTile(CupertinoIcons.lock_fill, color: MMColors.blue, size: 30),
                   title: 'Private room',
@@ -75,7 +96,18 @@ class _CreateRoomSheetState extends State<CreateRoomSheet> {
           const SizedBox(height: 24),
           GameButton(
             label: widget.offline ? 'Start Practice' : 'Create Room',
-            onPressed: () => Navigator.pop(context, CreateRoomParams(mapId: _map, mode: _mode, maxPlayers: _max, isPrivate: _private)),
+            onPressed: () => Navigator.pop(
+              context,
+              CreateRoomParams(
+                mapId: _map,
+                mode: _mode,
+                maxPlayers: _max,
+                isPrivate: _private,
+                fillWithBots: _bots,
+                durationSeconds: _seconds,
+                minHumans: _need,
+              ),
+            ),
           ),
         ],
       ),

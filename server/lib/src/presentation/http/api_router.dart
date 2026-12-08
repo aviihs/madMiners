@@ -130,6 +130,9 @@ ul{padding-left:18px;line-height:1.7}code{background:#2b2623;padding:2px 6px;bor
       maxPlayers: (b['maxPlayers'] as num?)?.toInt(),
       durationSeconds: (b['durationSeconds'] as num?)?.toInt(),
       fillWithBots: b['fillWithBots'] as bool? ?? true,
+      // A created room always waits for friends: at least 3 real people.
+      minHumans: ((b['minHumans'] as num?)?.toInt() ?? Balance.customRoomMinHumans)
+          .clamp(Balance.customRoomMinHumans, Balance.customRoomMaxHumans),
     );
     final room = _rooms.create(user, settings, isPrivate: b['isPrivate'] == true);
     return ok(_joinPayload(room), status: 201);
