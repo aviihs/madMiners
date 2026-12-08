@@ -2,14 +2,14 @@ import 'package:mad_miners_core/mad_miners_core.dart';
 
 import '../../domain/entities/session_event.dart';
 
-/// A short-lived headline, e.g. "MYSTERY BOMB DISCOVERED!".
-class HudBanner {
-  const HudBanner(this.title, this.subtitle, this.color, this.id);
-  final String title;
-  final String subtitle;
-  final int color;
+/// One small line in the top-left notice log. [color] marks the important
+/// ones (TNT, treasure, monsters…); plain lines use the default text colour.
+class HudNote {
+  const HudNote(this.text, this.id, {this.color});
+  final String text;
+  final int? color;
 
-  /// Changes for every new banner so the UI can re-animate.
+  /// Unique per note, so the UI animates each one in exactly once.
   final int id;
 }
 
@@ -51,8 +51,9 @@ class HudState {
     this.lavaDepth = 0,
     this.warmup = 0,
     this.lobbyTarget = 8,
+    this.waitingFor = 0,
+    this.minHumans = 1,
     this.hint = TreasureHint.none,
-    this.banner,
     this.worldEvent,
     this.worldEventLeft = 0,
     this.deathCause,
@@ -63,8 +64,6 @@ class HudState {
   final String? deathCause;
   final int deathLost;
 
-  /// Big centre-screen announcement (Mystery Bomb, world event…).
-  final HudBanner? banner;
   final WorldEventKind? worldEvent;
   final double worldEventLeft;
 
@@ -72,7 +71,7 @@ class HudState {
   final double timeLeft;
   final List<ScoreLine> scoreboard;
   final List<int> teamScores;
-  final List<String> feed;
+  final List<HudNote> feed;
   final LinkStatus link;
   final String? linkMessage;
   final int? rttMs;
@@ -87,6 +86,12 @@ class HudState {
   /// How many miners the room fills up to.
   final int lobbyTarget;
 
+  /// Real people the room still needs before the countdown starts.
+  final int waitingFor;
+
+  /// Real people this room needs in total (1 for quick play).
+  final int minHumans;
+
   /// Your private treasure sense.
   final TreasureHint hint;
 
@@ -100,7 +105,7 @@ class HudState {
     double? timeLeft,
     List<ScoreLine>? scoreboard,
     List<int>? teamScores,
-    List<String>? feed,
+    List<HudNote>? feed,
     LinkStatus? link,
     String? linkMessage,
     int? rttMs,
@@ -110,9 +115,9 @@ class HudState {
     int? lavaDepth,
     double? warmup,
     int? lobbyTarget,
+    int? waitingFor,
+    int? minHumans,
     TreasureHint? hint,
-    HudBanner? banner,
-    bool clearBanner = false,
     WorldEventKind? worldEvent,
     bool clearEvent = false,
     double? worldEventLeft,
@@ -121,7 +126,6 @@ class HudState {
   }) => HudState(
     deathCause: deathCause ?? this.deathCause,
     deathLost: deathLost ?? this.deathLost,
-    banner: clearBanner ? null : (banner ?? this.banner),
     worldEvent: clearEvent ? null : (worldEvent ?? this.worldEvent),
     worldEventLeft: worldEventLeft ?? this.worldEventLeft,
     me: me ?? this.me,
@@ -138,6 +142,8 @@ class HudState {
     lavaDepth: lavaDepth ?? this.lavaDepth,
     warmup: warmup ?? this.warmup,
     lobbyTarget: lobbyTarget ?? this.lobbyTarget,
+    waitingFor: waitingFor ?? this.waitingFor,
+    minHumans: minHumans ?? this.minHumans,
     hint: hint ?? this.hint,
   );
 }

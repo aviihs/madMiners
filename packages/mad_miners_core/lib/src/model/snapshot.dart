@@ -276,6 +276,7 @@ class WorldSnapshot {
     required this.events,
     required this.teamScores,
     this.warmup = 0,
+    this.waitingFor = 0,
     this.bombs = const [],
     this.monsters = const [],
     this.mysteries = const [],
@@ -299,6 +300,9 @@ class WorldSnapshot {
 
   /// Seconds until digging starts (0 once the match is live).
   final double warmup;
+
+  /// Real people the room still needs before the countdown starts.
+  final int waitingFor;
   final double timeLeft;
   final List<PlayerSnapshot> players;
   final List<TileChange> tiles;
@@ -313,6 +317,7 @@ class WorldSnapshot {
     if (events.isNotEmpty) 'ev': events.map((e) => e.toJson()).toList(),
     if (teamScores.isNotEmpty) 'ts': teamScores,
     if (warmup > 0) 'wu': _r2(warmup),
+    if (waitingFor > 0) 'wf': waitingFor,
     if (bombs.isNotEmpty) 'bm': bombs.map((b) => b.toJson()).toList(),
     if (monsters.isNotEmpty) 'mo': monsters.map((m) => m.toJson()).toList(),
     if (mysteries.isNotEmpty) 'my': mysteries.map((m) => m.toJson()).toList(),
@@ -327,6 +332,7 @@ class WorldSnapshot {
     events: (j['ev'] as List? ?? const []).map((e) => GameEvent.fromJson(e as Map<String, dynamic>)).toList(),
     teamScores: (j['ts'] as List? ?? const []).cast<num>().map((e) => e.toInt()).toList(),
     warmup: (j['wu'] as num?)?.toDouble() ?? 0,
+    waitingFor: (j['wf'] as num?)?.toInt() ?? 0,
     bombs: (j['bm'] as List? ?? const []).map((e) => BombSnapshot.fromJson(e as List)).toList(),
     monsters: (j['mo'] as List? ?? const []).map((e) => MonsterSnapshot.fromJson(e as List)).toList(),
     mysteries: (j['my'] as List? ?? const []).map((e) => MysterySnapshot.fromJson(e as List)).toList(),

@@ -415,6 +415,14 @@ abstract final class Balance {
   /// the room fills up.
   static const double warmupSeconds = 7;
 
+  /// A created room waits for at least this many real people (host
+  /// included) before the countdown starts. The host may ask for more.
+  static const int customRoomMinHumans = 3;
+  static const int customRoomMaxHumans = 6;
+
+  /// A created room still short of people after this long is closed.
+  static const int waitingRoomMinutes = 15;
+
   /// Max bombs/dynamite a miner can carry of each kind.
   static const int maxItemStack = 5;
 

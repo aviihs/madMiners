@@ -156,6 +156,16 @@ class GameRoom {
       return true;
     });
 
+    // Nobody else turned up: tell whoever is waiting and close the room.
+    if (sim.waitingFor > 0 && now.difference(createdAt).inMinutes >= Balance.waitingRoomMinutes) {
+      final data = const ErrorMessage('ROOM_EXPIRED', 'Not enough miners joined. Create a new room to try again.').encode();
+      for (final c in _conns.values.toList()) {
+        c.send(data);
+      }
+      _finish(notify: false);
+      return;
+    }
+
     if (_conns.isEmpty) {
       _emptySince ??= now;
       if (now.difference(_emptySince!) > emptyTimeout) {
@@ -220,6 +230,8 @@ class GameRoom {
     'maxPlayers': settings.maxPlayers,
     'humans': humanCount,
     'bots': botCount,
+    'minHumans': settings.minHumans,
+    'waitingFor': sim.waitingFor,
     'isPrivate': isPrivate,
     'status': status.name,
     'timeLeft': sim.timeLeft.round(),

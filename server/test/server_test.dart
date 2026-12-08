@@ -212,6 +212,58 @@ void main() {
     expect(room.humanCount, 1);
   });
 
+  test('a created room waits for 3 people before the countdown and bots', () async {
+    final host = (await auth.registerGuest('Host')).account;
+    final room = rooms.create(host, const MatchSettings(minHumans: 3), isPrivate: true);
+    room.attach(host, FakeConn());
+    for (var i = 0; i < Balance.tickRate * 20; i++) {
+      room.tick(1 / Balance.tickRate);
+    }
+    expect(room.sim.waitingFor, 2);
+    expect(room.sim.warmup, Balance.warmupSeconds, reason: 'countdown is held');
+    expect(room.botCount, 0, reason: 'no bots while waiting for friends');
+
+    for (final name in ['Friend1', 'Friend2']) {
+      final f = (await auth.registerGuest(name)).account;
+      rooms.joinByCode(f, room.code);
+      room.attach(f, FakeConn());
+    }
+    expect(room.sim.waitingFor, 0);
+    for (var i = 0; i < Balance.tickRate * 10; i++) {
+      room.tick(1 / Balance.tickRate);
+    }
+    expect(room.sim.isWarmup, isFalse, reason: 'the match started');
+    expect(room.botCount, greaterThan(0));
+  });
+
+  test('a waiting room nobody joins expires with a message', () async {
+    final host = (await auth.registerGuest('Lonely')).account;
+    var now = DateTime(2026);
+    var disposed = false;
+    final room = GameRoom(
+      id: 'r1',
+      code: 'MMWAIT',
+      settings: const MatchSettings(minHumans: 3),
+      isPrivate: true,
+      hostId: host.id,
+      onMatchEnded: (_, _) async {},
+      onDisposed: (_) => disposed = true,
+      clock: () => now,
+    );
+    final conn = FakeConn();
+    room.attach(host, conn);
+    room.tick(1 / Balance.tickRate);
+    expect(room.status, RoomStatus.playing);
+
+    now = now.add(const Duration(minutes: Balance.waitingRoomMinutes));
+    room.tick(1 / Balance.tickRate);
+    await Future<void>.delayed(Duration.zero);
+    expect(room.status, RoomStatus.ended);
+    expect(conn.sent.whereType<ErrorMessage>().single.code, 'ROOM_EXPIRED');
+    expect(conn.closed, isTrue);
+    expect(disposed, isTrue);
+  });
+
   test('private rooms need the code; capacity is enforced', () async {
     final host = (await auth.registerGuest('Host')).account;
     final room = rooms.create(host, const MatchSettings(maxPlayers: 8), isPrivate: true);
